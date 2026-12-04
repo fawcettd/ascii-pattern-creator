@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Icon field demo</title>
+  <style>
+    html, body { margin: 0; height: 100%; background: #333333; }
+    #hero { position: relative; min-height: 100vh; overflow: hidden; display: grid; place-items: center; }
+    .copy { position: relative; z-index: 1; color: #fff; font-family: system-ui, sans-serif; text-align: center; padding: 2rem; }
+    .copy h1 { margin: 0 0 .5rem; }
+    .copy button { font: inherit; padding: .6rem 1.2rem; border: 1px solid #fff; background: transparent; color: #fff; border-radius: 2px; cursor: pointer; }
+    .copy button:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+  </style>
+</head>
+<body>
+  <section id="hero">
+    <div class="copy">
+      <h1>Hero heading</h1>
+      <p>Text and controls stay in HTML, above the canvas.</p>
+      <button id="save" type="button">Save</button>
+    </div>
+  </section>
+  <script type="module">
+    // Serve this folder over HTTP (for example: python3 -m http.server) so the module import works.
+    import { iconField } from '../icon-field.js';
+    const bg = iconField(document.querySelector('#hero'), { pattern: 'waves' });
+    document.querySelector('#save').addEventListener('click', (e) => bg.pulse({ element: e.currentTarget }));
+    window.addEventListener('pagehide', () => bg.destroy());
+  </script>
+</body>
+</html>

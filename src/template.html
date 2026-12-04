@@ -1,0 +1,646 @@
+<title>Icon Field Preview</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap">
+<style>
+  /* Layout: full-height stage with the animated field behind. Control panel floats bottom-left on desktop, stacks under the title on phones. */
+  :root {
+    --bg: #333333;
+    --panel: #2b2b2b;
+    --line: #4a4a4a;
+    --fg: #f2f4f5;
+    --muted: #a9b0b3;
+    --accent: #5AE6FF;
+    --on-accent: #0b2a30;
+    --pre: #262626;
+    --sans: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+    --mono: "IBM Plex Mono", ui-monospace, "SF Mono", Menlo, monospace;
+    color-scheme: dark;
+  }
+  #stage[data-scheme="light"] {
+    --bg: #ffffff;
+    --panel: #f5f6f8;
+    --line: #cdd1d9;
+    --fg: #1b1d24;
+    --muted: #575d6b;
+    --accent: #231edc;
+    --on-accent: #ffffff;
+    --pre: #eceef2;
+    color-scheme: light;
+  }
+  #stage[data-scheme="light-reverse"] {
+    --bg: #231edc;
+    --panel: #1a16a8;
+    --line: #5550e8;
+    --fg: #ffffff;
+    --muted: #cfcdff;
+    --accent: #ffffff;
+    --on-accent: #231edc;
+    --pre: #15118f;
+    color-scheme: dark;
+  }
+  #stage[data-scheme="dark-reverse"] {
+    --bg: #5ae6ff;
+    --panel: #4dd2ea;
+    --line: #2b9fb5;
+    --fg: #0b2a30;
+    --muted: #1d5662;
+    --accent: #333333;
+    --on-accent: #5ae6ff;
+    --pre: #44c2d9;
+    color-scheme: light;
+  }
+  #stage { background: var(--bg); color: var(--fg); }
+  select {
+    font: inherit; font-size: 0.85rem; color: var(--fg); background: var(--panel);
+    border: 1px solid var(--line); border-radius: 2px; padding: 4px 8px;
+  }
+  html, body { height: 100%; }
+  body {
+    background: var(--bg);
+    color: var(--fg);
+    font-family: var(--sans);
+    padding-left: max(16px, env(safe-area-inset-left, 0px));
+    padding-right: max(16px, env(safe-area-inset-right, 0px));
+    padding-block: 0;
+    box-sizing: border-box;
+  }
+  #stage {
+    position: relative;
+    min-height: 100%;
+    margin-inline: calc(-1 * max(16px, env(safe-area-inset-left, 0px))) calc(-1 * max(16px, env(safe-area-inset-right, 0px)));
+    padding-left: max(16px, env(safe-area-inset-left, 0px));
+    padding-right: max(16px, env(safe-area-inset-right, 0px));
+    padding-block: 20px;
+    box-sizing: border-box;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    gap: 24px;
+  }
+  #stage > :not(canvas) { position: relative; z-index: 1; }
+  header { max-width: 34rem; }
+  h1 { margin: 0 0 4px; font-size: 1.5rem; font-weight: 600; letter-spacing: -0.01em; text-wrap: balance; }
+  header p { margin: 0; color: var(--muted); font-size: 0.9rem; max-width: 46ch; }
+  .panel {
+    width: min(100%, 22rem);
+    background: var(--panel);
+    border: 1px solid var(--line);
+    border-radius: 2px;
+    padding: 14px 16px 16px;
+    display: grid;
+    gap: 12px;
+  }
+  .panel h2 { margin: 0; font-size: 0.7rem; font-weight: 500; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); }
+  .row { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 4px 12px; font-size: 0.85rem; }
+  .row output { font-family: var(--mono); font-size: 0.8rem; color: var(--accent); font-variant-numeric: tabular-nums; }
+  .row input[type=range] { grid-column: 1 / -1; width: 100%; accent-color: var(--accent); margin: 0; }
+  .row.inline { grid-template-columns: 1fr auto; }
+  input[type=color] { width: 44px; height: 26px; padding: 0; border: 1px solid var(--line); border-radius: 2px; background: none; cursor: pointer; }
+  input[type=checkbox] { accent-color: var(--accent); width: 16px; height: 16px; }
+  .buttons { display: flex; flex-wrap: wrap; gap: 8px; }
+  button {
+    font: inherit; font-size: 0.85rem; color: var(--fg); background: transparent;
+    border: 1px solid var(--line); border-radius: 2px; padding: 6px 12px; cursor: pointer;
+  }
+  button:hover { border-color: var(--accent); }
+  button.primary { background: var(--accent); color: var(--on-accent); border-color: var(--accent); font-weight: 500; }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  pre {
+    margin: 0; padding: 10px; border: 1px solid var(--line); border-radius: 2px;
+    background: var(--pre); font-family: var(--mono); font-size: 0.75rem; line-height: 1.5;
+    overflow-x: auto; white-space: pre; color: var(--fg);
+  }
+  .note { margin: 0; font-size: 0.75rem; color: var(--muted); min-height: 1.1em; }
+  .panel { max-height: min(82vh, 48rem); overflow-y: auto; align-content: start; }
+  .sec { border-top: 1px solid var(--line); padding-top: 8px; }
+  .sec > summary {
+    cursor: pointer; list-style: none; display: flex; justify-content: space-between; align-items: center; gap: 8px;
+    font-size: 0.8rem; font-weight: 500; padding: 4px 0;
+  }
+  .sec > summary::-webkit-details-marker { display: none; }
+  .sec > summary::after { content: "+"; font-family: var(--mono); color: var(--muted); margin-left: auto; }
+  .sec[open] > summary::after { content: "\2212"; }
+  .sec .tag { font-size: 0.65rem; font-weight: 400; color: var(--muted); letter-spacing: 0.04em; text-transform: uppercase; }
+  .sec > .body { display: grid; gap: 12px; padding: 8px 0 6px; }
+  .sec.dim > .body { opacity: 0.45; }
+  .actions { position: sticky; bottom: -16px; background: var(--panel); border-top: 1px solid var(--line);
+    margin: 0 -16px -16px; padding: 10px 16px 12px; display: grid; gap: 6px; }
+  .hint { margin: 0; font-size: 0.72rem; color: var(--muted); line-height: 1.4; }
+  input[type=url], input[type=file] { font: inherit; font-size: 0.8rem; color: var(--fg); max-width: 11rem; }
+  input[type=url] { background: var(--panel); border: 1px solid var(--line); border-radius: 2px; padding: 4px 8px; }
+  @media (min-width: 720px) {
+    #stage { padding-block: 28px; }
+  }
+</style>
+
+<main id="stage">
+  <header>
+    <h1>Icon field preview</h1>
+    <p>Pick a pattern in the panel. Flat: move the pointer to swirl the icons. The other patterns raise the icons under the pointer. Click the background for a ripple.</p>
+  </header>
+
+  <section class="panel" aria-label="Controls" data-icon-field-ignore>
+  <h2>Tune</h2>
+  <details class="sec" open>
+    <summary><span>Pattern</span></summary>
+    <div class="body">
+    <div class="row inline"><label for="pattern">Pattern</label>
+      <select id="pattern"><option value="flat">Flat (liquid)</option><option value="ripple">Ripple</option><option value="waves">Waves</option><option value="network">Network</option><option value="flow">Flow</option><option value="overflow">Overflow</option><option value="sensors">Sensors</option><option value="sensornet">Sensor net</option><option value="rain">Rain</option><option value="contours">Contours</option><option value="dna">DNA</option><option value="ridge">Gradient: Contour lines</option><option value="subpixel">Gradient: CRT subpixel</option><option value="mosaic">Gradient: Voronoi mosaic</option><option value="pixelsort">Gradient: Pixel sort</option><option value="folds">Gradient: Satin folds</option><option value="bands">Gradient: Stepped bands</option></select></div>
+    <div class="buttons"><button id="layout" type="button">New layout</button><button id="pulse" type="button">Pulse</button></div>
+    </div>
+  </details>
+  <details class="sec" open>
+    <summary><span>Icons and motion</span></summary>
+    <div class="body">
+    <div class="row"><label for="cell">Icon size</label><output id="o-cell"></output>
+      <input id="cell" type="range" min="8" max="40" step="2" value="16"></div>
+    <div class="row"><label for="speed">Flow speed</label><output id="o-speed"></output>
+      <input id="speed" type="range" min="0.1" max="3" step="0.1" value="1"></div>
+    <div class="row inline"><label for="shape">Shape</label>
+      <select id="shape"><option value="icons">Aqua icons</option><option value="circles">Circles</option><option value="squares">Squares</option><option value="diamonds">Diamonds</option><option value="triangles">Triangles</option><option value="crosses">Crosses</option><option value="rings">Rings</option></select></div>
+    </div>
+  </details>
+  <details class="sec">
+    <summary><span>Opacity</span></summary>
+    <div class="body">
+    <div class="row"><label for="baseOpacity">Resting opacity</label><output id="o-baseOpacity"></output>
+      <input id="baseOpacity" type="range" min="0" max="0.6" step="0.05" value="0.15"></div>
+    <div class="row"><label for="pipeOpacity">Pipe opacity (pipe patterns)</label><output id="o-pipeOpacity"></output>
+      <input id="pipeOpacity" type="range" min="0.2" max="1" step="0.05" value="0.6"></div>
+    <div class="row"><label for="opacity">Active opacity</label><output id="o-opacity"></output>
+      <input id="opacity" type="range" min="0.2" max="1" step="0.05" value="1"></div>
+    <div class="row"><label for="iconOpacity">Icon layer opacity</label><output id="o-iconOpacity"></output>
+      <input id="iconOpacity" type="range" min="0" max="1" step="0.05" value="1"></div>
+    </div>
+  </details>
+  <details class="sec">
+    <summary><span>Pointer</span></summary>
+    <div class="body">
+    <div class="row inline"><label for="hover">Pointer effect</label><input id="hover" type="checkbox" checked></div>
+    <div class="row"><label for="hoverRadius">Pointer radius</label><output id="o-hoverRadius"></output>
+      <input id="hoverRadius" type="range" min="40" max="400" step="10" value="240"></div>
+    <div class="row"><label for="hoverStrength">Pointer strength</label><output id="o-hoverStrength"></output>
+      <input id="hoverStrength" type="range" min="0" max="2" step="0.1" value="1"></div>
+    </div>
+  </details>
+  <details class="sec">
+    <summary><span>Mode and colors</span></summary>
+    <div class="body">
+    <div class="row inline"><label for="scheme">Mode</label>
+      <select id="scheme"><option value="auto">Auto (follow system)</option><option value="light">Light</option><option value="dark">Dark</option><option value="light-reverse">Light reverse</option><option value="dark-reverse">Dark reverse</option></select></div>
+    <div class="row inline"><label for="palette">Colors</label>
+      <select id="palette"><option value="aqua">Aqua palette</option><option value="icons">Original icon colors</option><option value="mono">Single color</option></select></div>
+    <div class="row inline"><label for="color">Main icon color</label><input id="color" type="color" value="#5ae6ff"></div>
+    <div class="row inline"><label for="background">Background</label><input id="background" type="color" value="#333333"></div>
+    </div>
+  </details>
+  <details class="sec" id="secGradient">
+    <summary><span>Gradient</span><span class="tag">gradient patterns</span></summary>
+    <div class="body">
+    <div class="row inline"><label for="ramp">Gradient colors</label>
+      <select id="ramp"><option value="auto">Pattern default</option><option value="aqua">Aqua (blue)</option><option value="ember">Ember (orange)</option><option value="sand">Sand (cream)</option><option value="sunset">Sunset (blue to orange)</option><option value="forest">Forest (green)</option><option value="dusk">Dusk (purple to pink)</option><option value="polar">Polar (teal)</option><option value="amber">Amber (yellow to orange)</option><option value="violet">Violet (blue to purple)</option><option value="ink">Ink (grey)</option><option value="custom">Custom (use the 5 colors below)</option></select></div>
+    <div class="row inline"><label for="stop0">Ramp colors</label>
+      <span style="display:flex;gap:4px"><input id="stop0" type="color" value="#272727" aria-label="Ramp color 1, dark"><input id="stop1" type="color" value="#922700" aria-label="Ramp color 2"><input id="stop2" type="color" value="#f26a00" aria-label="Ramp color 3"><input id="stop3" type="color" value="#ffc48a" aria-label="Ramp color 4"><input id="stop4" type="color" value="#fff7e3" aria-label="Ramp color 5, light"></span></div>
+    <div class="row inline"><label for="gradientType">Gradient type</label>
+      <select id="gradientType"><option value="linear">Linear</option><option value="radial">Radial</option><option value="mesh">Mesh</option></select></div>
+    <div class="row"><label for="meshPoints">Mesh points</label><output id="o-meshPoints"></output>
+      <input id="meshPoints" type="range" min="2" max="8" step="1" value="5"></div>
+    <div class="row"><label for="gradientShift">Gradient shift</label><output id="o-gradientShift"></output>
+      <input id="gradientShift" type="range" min="-0.5" max="0.5" step="0.05" value="0"></div>
+    <div class="row"><label for="gradientSpread">Gradient spread</label><output id="o-gradientSpread"></output>
+      <input id="gradientSpread" type="range" min="0.4" max="2" step="0.1" value="1"></div>
+    <div class="row inline"><label for="gradientReverse">Reverse gradient</label><input id="gradientReverse" type="checkbox"></div>
+    <div class="row"><label for="gradientAngle">Gradient angle (gradient patterns)</label><output id="o-gradientAngle"></output>
+      <input id="gradientAngle" type="range" min="0" max="345" step="15" value="180"></div>
+    </div>
+  </details>
+  <details class="sec">
+    <summary><span>Background image or video</span></summary>
+    <div class="body">
+    <div class="row inline"><label for="imageFile">Image or video file</label>
+      <input id="imageFile" type="file" accept="image/*,video/*"></div>
+    <div class="row inline"><label for="imageUrl">Image URL</label>
+      <input id="imageUrl" type="url" inputmode="url" placeholder="https://..." autocomplete="off" spellcheck="false"></div>
+    <div class="row inline"><label for="mediaType">URL is a</label>
+      <select id="mediaType"><option value="auto">Auto (by file ending)</option><option value="image">Image</option><option value="video">Video</option></select></div>
+    <p class="hint" id="imageHint">A URL loads in your exported file. This preview page blocks pictures and videos from other sites, so use Choose File or Sample image to see the effect here. A video file up to 4 MB is embedded in the export. For a bigger video, host it and use its URL.</p>
+    <div class="buttons">
+      <button id="imageSample" type="button">Sample image</button>
+      <button id="imageClear" type="button">Clear</button>
+    </div>
+    <div class="row inline"><label for="imageBlend">Image blend mode</label>
+      <select id="imageBlend"><option value="normal">Normal</option><option value="multiply">Multiply</option><option value="screen">Screen</option><option value="overlay">Overlay</option><option value="darken">Darken</option><option value="lighten">Lighten</option><option value="color-dodge">Color dodge</option><option value="color-burn">Color burn</option><option value="hard-light">Hard light</option><option value="soft-light">Soft light</option><option value="difference">Difference</option><option value="exclusion">Exclusion</option><option value="hue">Hue</option><option value="saturation">Saturation</option><option value="color">Color</option><option value="luminosity">Luminosity</option></select></div>
+    <div class="row"><label for="imageOpacity">Image opacity</label><output id="o-imageOpacity"></output>
+      <input id="imageOpacity" type="range" min="0" max="1" step="0.05" value="0.6"></div>
+    <div class="row inline"><label for="imageFit">Image fit</label>
+      <select id="imageFit"><option value="cover">Cover</option><option value="contain">Contain</option></select></div>
+    <div class="row inline"><label for="imageLayer">Image layer</label>
+      <select id="imageLayer"><option value="behind">Behind the icons</option><option value="front">In front of the icons</option></select></div>
+    <p class="hint">The icons can hide the picture. Set Image layer to "In front of the icons", or lower Icon layer opacity in the Opacity section.</p>
+    </div>
+  </details>
+  <details class="sec">
+    <summary><span>Current options</span></summary>
+    <div class="body">
+    <pre id="code" aria-label="Current options"></pre>
+    </div>
+  </details>
+  <div class="actions">
+    <div class="buttons">
+      <button id="export" class="primary" type="button">Export HTML</button>
+      <button id="copy" type="button">Copy options</button>
+      <button id="reset" type="button">Reset</button>
+    </div>
+    <p class="note" id="note" role="status"></p>
+  </div>
+</section>
+</main>
+
+<script>
+/*__ICON_FIELD__*/
+</script>
+<script type="text/plain" id="lib-src">/*__ICON_FIELD_TEXT__*/</script>
+<script>
+(function () {
+  var host = document.getElementById('stage');
+  var SCHEMES = {
+    dark: { background: '#333333', color: '#5ae6ff' },
+    light: { background: '#ffffff', color: '#231edc' },
+    'dark-reverse': { background: '#5ae6ff', color: '#333333' },
+    'light-reverse': { background: '#231edc', color: '#ffffff' }
+  };
+  var DEFAULTS = { pattern: 'flat', cell: 16, speed: 1, opacity: 1, baseOpacity: 0.15, pipeOpacity: 0.6, hoverRadius: 240, hoverStrength: 1, gradientAngle: 180, imageOpacity: 0.6, iconOpacity: 1, gradientShift: 0, gradientSpread: 1, meshPoints: 5, hover: true, scheme: 'auto' };
+  function radiusFor(p) { return p === 'flat' ? 240 : 110; }
+  var DEFAULT_SEED = 7;
+  var seed = DEFAULT_SEED;
+  var NUM = ['cell', 'speed', 'opacity', 'baseOpacity', 'pipeOpacity', 'hoverRadius', 'hoverStrength', 'gradientAngle', 'gradientShift', 'gradientSpread', 'meshPoints', 'imageOpacity', 'iconOpacity'];
+  var mq = window.matchMedia('(prefers-color-scheme: dark)');
+  var bg = null;
+  var imageData = null;   // the background image or video: a data: URL, a blob: URL or a web address
+  var mediaKind = 'image'; // 'image' or 'video'
+  var previewOnly = false; // true for a video file that is too big to embed
+
+  function effective() {
+    var v = document.getElementById('scheme').value;
+    return SCHEMES[v] ? v : (mq.matches ? 'dark' : 'light');
+  }
+  function syncPickers() {
+    var s = SCHEMES[effective()];
+    document.getElementById('color').value = s.color;
+    document.getElementById('background').value = s.background;
+  }
+  function read() {
+    var o = {};
+    NUM.forEach(function (k) { o[k] = parseFloat(document.getElementById(k).value); });
+    o.hover = document.getElementById('hover').checked;
+    o.scheme = document.getElementById('scheme').value;
+    o.pattern = document.getElementById('pattern').value;
+    o.shape = document.getElementById('shape').value;
+    var rv = document.getElementById('ramp').value;
+    if (rv === 'custom') o.ramp = [0, 1, 2, 3, 4].map(function (q) { return document.getElementById('stop' + q).value.toLowerCase(); });
+    else o.ramp = rv === 'auto' ? null : rv;
+    o.gradientType = document.getElementById('gradientType').value;
+    o.gradientReverse = document.getElementById('gradientReverse').checked;
+    o.image = mediaKind === 'image' ? imageData : null;
+    o.video = mediaKind === 'video' && !previewOnly ? imageData : null;
+    o.imageBlend = document.getElementById('imageBlend').value;
+    o.imageFit = document.getElementById('imageFit').value;
+    o.imageLayer = document.getElementById('imageLayer').value;
+    if (o.iconOpacity === 1) o.iconOpacity = null;
+    if (!o.image && !o.video) { o.imageOpacity = null; o.imageBlend = null; o.imageFit = null; o.imageLayer = null; }
+    var pv = document.getElementById('palette').value;
+    o.palette = pv === 'mono' ? null : pv;
+    o.seed = seed === DEFAULT_SEED ? null : seed;
+    var s = SCHEMES[effective()];
+    var c = document.getElementById('color').value.toLowerCase();
+    var b = document.getElementById('background').value.toLowerCase();
+    // Only pass a color when it differs from the scheme default.
+    o.color = c === s.color ? null : c;
+    o.background = b === s.background ? null : b;
+    return o;
+  }
+  function show(o) {
+    NUM.forEach(function (k) { document.getElementById('o-' + k).textContent = o[k] === null ? document.getElementById(k).value : o[k]; });
+    var lines = Object.keys(o).filter(function (k) { return o[k] !== null; }).map(function (k) {
+      var v = o[k];
+      if ((k === 'image' || k === 'video') && /^data:/.test(v)) v = '(your ' + k + ', embedded in the export)';
+      return '  ' + k + ': ' + (Array.isArray(v) ? "['" + v.join("', '") + "']" : typeof v === 'string' ? "'" + v + "'" : v) + ',';
+    });
+    document.getElementById('code').textContent = '{\n' + lines.join('\n') + '\n}';
+  }
+  var timer = 0;
+  function mount() {
+    host.dataset.scheme = effective();
+    var o = read();
+    show(o);
+    clearTimeout(timer);
+    timer = setTimeout(function () {
+      if (bg) bg.destroy();
+      bg = iconField(host, o);
+    }, 60);
+  }
+  function setAll(o) {
+    NUM.forEach(function (k) { document.getElementById(k).value = o[k]; });
+    document.getElementById('hover').checked = o.hover;
+    document.getElementById('scheme').value = o.scheme;
+    document.getElementById('pattern').value = o.pattern;
+    document.getElementById('shape').value = 'icons';
+    imageData = null; mediaKind = 'image'; previewOnly = false;
+    document.getElementById('imageFile').value = '';
+    document.getElementById('imageUrl').value = '';
+    document.getElementById('mediaType').value = 'auto';
+    document.getElementById('imageBlend').value = 'normal';
+    document.getElementById('imageFit').value = 'cover';
+    document.getElementById('imageLayer').value = 'behind';
+    document.getElementById('ramp').value = 'auto';
+    document.getElementById('gradientType').value = 'linear';
+    document.getElementById('gradientReverse').checked = false;
+    fillStops();
+    document.getElementById('palette').value = 'aqua';
+    seed = DEFAULT_SEED;
+    syncPickers();
+    mount();
+  }
+
+  var RAMPS_UI = {
+    aqua: ['#001E55', '#1F3AB5', '#4FA8FB', '#A4E5FF', '#DEF8FF'], ember: ['#272727', '#922700', '#F26A00', '#FFC48A', '#FFF7E3'],
+    sand: ['#272727', '#A63200', '#FFC48A', '#FFE7AE', '#FFF7E3'], sunset: ['#001E55', '#2D52D2', '#8BDBFE', '#FFC48A', '#F26A00'],
+    forest: ['#003C2D', '#036949', '#27B17B', '#9FF3CE', '#DBFDED'], dusk: ['#001E55', '#7B1876', '#C271D1', '#FD747B', '#FFECD8'],
+    polar: ['#001E55', '#01523B', '#3CCA90', '#BBF9DD', '#DBFDED'], ink: ['#272727', '#545454', '#959595', '#D7D7D7', '#FDFDFD'],
+    amber: ['#922700', '#E15A00', '#FF9735', '#FFCA57', '#FFF7E3'], violet: ['#001E55', '#2D52D2', '#B458BE', '#D9A6EC', '#F8EDFD']
+  };
+  var RAMP_DEFAULT = { ridge: 'ember', subpixel: 'sunset', mosaic: 'forest', pixelsort: 'dusk', folds: 'sand', bands: 'polar' };
+  // Show the colors of the chosen ramp in the 5 pickers.
+  function fillStops() {
+    var r = document.getElementById('ramp').value;
+    if (r === 'custom') return;
+    if (r === 'auto') r = RAMP_DEFAULT[document.getElementById('pattern').value] || 'aqua';
+    (RAMPS_UI[r] || RAMPS_UI.aqua).forEach(function (c, q) { document.getElementById('stop' + q).value = c.toLowerCase(); });
+  }
+  [0, 1, 2, 3, 4].forEach(function (q) {
+    document.getElementById('stop' + q).addEventListener('input', function () { document.getElementById('ramp').value = 'custom'; });
+  });
+  document.getElementById('ramp').addEventListener('change', fillStops);
+  document.getElementById('pattern').addEventListener('change', fillStops);
+  fillStops();
+  document.querySelectorAll('input, select').forEach(function (el) {
+    el.addEventListener('input', mount);
+    el.addEventListener('change', mount);
+  });
+  document.getElementById('scheme').addEventListener('change', function () { syncPickers(); mount(); });
+  document.getElementById('pattern').addEventListener('change', function (e) {
+    document.getElementById('hoverRadius').value = radiusFor(e.target.value);
+    mount();
+  });
+  mq.addEventListener('change', function () {
+    if (document.getElementById('scheme').value === 'auto') { syncPickers(); mount(); }
+  });
+  document.getElementById('pulse').addEventListener('click', function (e) {
+    if (bg) bg.pulse({ element: e.currentTarget });
+  });
+  document.getElementById('layout').addEventListener('click', function () {
+    seed = 1 + Math.floor(Math.random() * 9999);
+    var p = document.getElementById('pattern');
+    if (p.value === 'flat' || p.value === 'dna') { p.value = 'network'; document.getElementById('hoverRadius').value = radiusFor('network'); }
+    mount();
+  });
+  document.getElementById('reset').addEventListener('click', function () { setAll(DEFAULTS); });
+  document.getElementById('copy').addEventListener('click', function () {
+    var text = document.getElementById('code').textContent;
+    var note = document.getElementById('note');
+    function fallback() {
+      var r = document.createRange();
+      r.selectNodeContents(document.getElementById('code'));
+      var s = window.getSelection(); s.removeAllRanges(); s.addRange(r);
+      note.textContent = 'Options selected. Press Ctrl+C or Cmd+C to copy.';
+    }
+    try {
+      navigator.clipboard.writeText(text).then(function () {
+        note.textContent = 'Options copied.';
+      }, fallback);
+    } catch (_) { fallback(); }
+  });
+
+  // Export the current look as one standalone HTML file with the library inlined.
+  function exportHtml() {
+    var o = read();
+    var clean = {};
+    Object.keys(o).forEach(function (k) { if (o[k] !== null) clean[k] = o[k]; });
+    var note = document.getElementById('note');
+    var dark = { '#333333': 1 };
+    var sch = effective();
+    var css;
+    var textColor = '#ffffff';
+    var auto = false;
+    if (clean.background) {
+      css = '#hero { background: ' + clean.background + '; }';
+      var n = parseInt(clean.background.slice(1), 16);
+      var lum = (0.299 * ((n >> 16) & 255) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255)) / 255;
+      textColor = lum > 0.6 ? '#1a1a1a' : '#ffffff';
+    } else if (clean.scheme === 'auto') {
+      auto = true;
+      textColor = 'inherit';
+      css = '#hero { background: #333333; color: #ffffff; }\n    @media (prefers-color-scheme: light) { #hero { background: #ffffff; color: #1a1a1a; } }';
+    } else {
+      css = '#hero { background: ' + SCHEMES[sch].background + '; }';
+      textColor = (sch === 'light' || sch === 'dark-reverse') ? '#1a1a1a' : '#ffffff';
+    }
+    // Keep only the code of the chosen pattern.
+    var lib = pruneLib(document.getElementById('lib-src').textContent, clean.pattern || 'flat').replace('export function iconField', 'function iconField');
+    var json = JSON.stringify(clean, null, 2).replace(/</g, '\\u003c');
+    var html = [
+      '<!doctype html>',
+      '<html lang="en">',
+      '<head>',
+      '<meta charset="utf-8">',
+      '<meta name="viewport" content="width=device-width, initial-scale=1">',
+      '<title>Icon field background</title>',
+      '<!--',
+      '  Icon field background. No dependencies.',
+      '  To use it in a project: copy the <script> block and the #hero styles, then call',
+      '  iconField(element, options) on any element. The element needs position: relative and overflow: hidden.',
+      '  Keep your text and controls in normal HTML above the canvas. Call bg.destroy() when you remove the element.',
+      '  Set the options below to change the look. Options you leave out use the defaults.',
+      '  This file has only the code for the "' + (clean.pattern || 'flat') + '" pattern. Export again from the preview to get another pattern.',
+      '-->',
+      '<style>',
+      '  html, body { margin: 0; height: 100%; }',
+      '  ' + css,
+      '  #hero { position: relative; min-height: 100vh; overflow: hidden; display: grid; place-items: center; }',
+      '  .copy { position: relative; z-index: 1; font-family: system-ui, sans-serif; text-align: center; padding: 2rem; color: ' + textColor + '; }',
+      '  .copy h1 { margin: 0 0 .5rem; }',
+      '</style>',
+      '</head>',
+      '<body>',
+      '<section id="hero">',
+      '  <div class="copy" data-icon-field-ignore>',
+      '    <h1>Your content here</h1>',
+      '    <p>Replace this block. The background sits behind it.</p>',
+      '  </div>',
+      '</section>',
+      '<script type="module">',
+      lib,
+      '',
+      'const options = ' + json + ';',
+      'const bg = iconField(document.querySelector("#hero"), options);',
+      'window.addEventListener("pagehide", () => bg.destroy());',
+      '<\/script>',
+      '</body>',
+      '</html>',
+      ''
+    ].join('\n');
+    var name = 'icon-field-' + (clean.pattern || 'flat') + '.html';
+    function fallback() {
+      try {
+        navigator.clipboard.writeText(html).then(function () {
+          note.textContent = 'Saving is not available here. The full HTML is on your clipboard. Paste it into a new .html file.';
+        }, function () { note.textContent = 'Saving and copying are not available in this view.'; });
+      } catch (_) { note.textContent = 'Saving and copying are not available in this view.'; }
+    }
+    // Outside Claude, save with a normal browser download.
+    if (!window.claude || !window.claude.use) {
+      try {
+        var blob = new Blob([html], { type: 'text/html' });
+        var link = document.createElement('a');
+        link.href = URL.createObjectURL(blob);
+        link.download = name;
+        document.body.appendChild(link);
+        link.click();
+        link.remove();
+        setTimeout(function () { URL.revokeObjectURL(link.href); }, 1000);
+        note.textContent = 'Exported ' + name + '.';
+      } catch (_) { fallback(); }
+      return;
+    }
+    window.claude.use('downloads').then(function (d) {
+      if (!d) { fallback(); return; }
+      d.save({ filename: name, data: html }).then(function () {
+        note.textContent = 'Exported ' + name + '.' + (previewOnly ? ' The video is not in the file: it was too big to embed. Add its URL as video in the options.' : '');
+      }, function (e) {
+        note.textContent = e && e.code === 'declined' ? 'Export cancelled.' : 'Export failed. Copy the options instead.';
+      });
+    }, fallback);
+  }
+  document.getElementById('export').addEventListener('click', exportHtml);
+
+  // Background image: shrink it to 1600 px so the exported file stays small.
+  function loadImageFile(f) {
+    var note = document.getElementById('note');
+    var url = URL.createObjectURL(f);
+    var im = new Image();
+    im.onload = function () {
+      var sc = Math.min(1, 1600 / Math.max(im.naturalWidth, im.naturalHeight));
+      var c = document.createElement('canvas');
+      c.width = Math.max(1, Math.round(im.naturalWidth * sc));
+      c.height = Math.max(1, Math.round(im.naturalHeight * sc));
+      c.getContext('2d').drawImage(im, 0, 0, c.width, c.height);
+      imageData = c.toDataURL('image/jpeg', 0.85);
+      mediaKind = 'image'; previewOnly = false;
+      document.getElementById('imageUrl').value = '';
+      URL.revokeObjectURL(url);
+      note.textContent = 'Image added.';
+      mount();
+    };
+    im.onerror = function () { URL.revokeObjectURL(url); note.textContent = 'This image could not be read.'; };
+    im.src = url;
+  }
+  // Video file: up to 4 MB is embedded in the export as a data: URL. A bigger file plays here only.
+  function loadVideoFile(f) {
+    var note = document.getElementById('note');
+    document.getElementById('imageUrl').value = '';
+    if (f.size <= 4 * 1024 * 1024) {
+      var fr = new FileReader();
+      fr.onload = function () {
+        imageData = fr.result; mediaKind = 'video'; previewOnly = false;
+        note.textContent = 'Video added. It will be embedded in the export.';
+        mount();
+      };
+      fr.onerror = function () { note.textContent = 'This video could not be read.'; };
+      fr.readAsDataURL(f);
+    } else {
+      imageData = URL.createObjectURL(f); mediaKind = 'video'; previewOnly = true;
+      note.textContent = 'This video is over 4 MB, so it plays here only. For your export, host it and paste its URL.';
+      mount();
+    }
+  }
+  document.getElementById('imageFile').addEventListener('change', function (e) {
+    var f = e.target.files && e.target.files[0];
+    if (!f) return;
+    if (f.type.indexOf('video/') === 0) loadVideoFile(f); else loadImageFile(f);
+  });
+  document.getElementById('imageClear').addEventListener('click', function () {
+    imageData = null; mediaKind = 'image'; previewOnly = false;
+    document.getElementById('imageUrl').value = '';
+    document.getElementById('imageFile').value = '';
+    mount();
+  });
+  // Image from a URL. The exported file loads it from the same address.
+  function applyUrl() {
+    var u = document.getElementById('imageUrl').value.trim();
+    var note = document.getElementById('note');
+    if (!u) { if (imageData && !/^data:/.test(imageData)) { imageData = null; mount(); } return; }
+    if (!/^https?:\/\//i.test(u)) { note.textContent = 'Use a full address that starts with https://'; return; }
+    imageData = u; previewOnly = false;
+    var mt = document.getElementById('mediaType').value;
+    mediaKind = mt === 'auto' ? (/\.(mp4|webm|mov|m4v|ogv|ogg)([?#]|$)/i.test(u) ? 'video' : 'image') : mt;
+    document.getElementById('imageFile').value = '';
+    var warn = 'This preview cannot show that file (the page blocks other sites). The URL is kept for your export.';
+    if (mediaKind === 'video') {
+      var vd = document.createElement('video');
+      vd.onloadeddata = function () { note.textContent = 'Video loaded from the URL.'; };
+      vd.onerror = function () { note.textContent = warn; };
+      vd.muted = true; vd.src = u;
+    } else {
+      var im = new Image();
+      im.onload = function () { note.textContent = 'Image loaded from the URL.'; };
+      im.onerror = function () { note.textContent = warn; };
+      im.src = u;
+    }
+    mount();
+  }
+  document.getElementById('imageUrl').addEventListener('change', applyUrl);
+  document.getElementById('mediaType').addEventListener('change', function () { if (document.getElementById('imageUrl').value.trim()) applyUrl(); });
+  document.getElementById('imageUrl').addEventListener('keydown', function (e) { if (e.key === 'Enter') applyUrl(); });
+
+  // Gradient section: dim it when the pattern has no gradient, open it when you switch to a gradient pattern.
+  var GRADS = ['ridge', 'subpixel', 'mosaic', 'pixelsort', 'folds', 'bands'];
+  var wasGrad = null;
+  function syncSections() {
+    var isGrad = GRADS.indexOf(document.getElementById('pattern').value) >= 0;
+    var sec = document.getElementById('secGradient');
+    sec.classList.toggle('dim', !isGrad);
+    if (wasGrad === false && isGrad) sec.open = true;
+    wasGrad = isGrad;
+  }
+  document.getElementById('pattern').addEventListener('change', syncSections);
+  syncSections();
+
+  // A made-up picture, so you can test the blend modes without a file.
+  document.getElementById('imageSample').addEventListener('click', function () {
+    var c = document.createElement('canvas');
+    c.width = 1200; c.height = 700;
+    var x = c.getContext('2d');
+    var g = x.createLinearGradient(0, 0, 1200, 700);
+    g.addColorStop(0, '#0b1b3a'); g.addColorStop(1, '#2a0f3a');
+    x.fillStyle = g; x.fillRect(0, 0, 1200, 700);
+    [[250, 220, 420, '#ff7a1a'], [900, 180, 380, '#19b5d6'], [650, 520, 460, '#e0307a'], [140, 600, 300, '#ffd23f'], [1050, 560, 300, '#3cca90']].forEach(function (b) {
+      var r = x.createRadialGradient(b[0], b[1], 0, b[0], b[1], b[2]);
+      r.addColorStop(0, b[3]); r.addColorStop(1, 'rgba(0,0,0,0)');
+      x.fillStyle = r; x.globalAlpha = 0.9; x.fillRect(0, 0, 1200, 700);
+    });
+    x.globalAlpha = 1;
+    imageData = c.toDataURL('image/jpeg', 0.85);
+    mediaKind = 'image'; previewOnly = false;
+    document.getElementById('imageUrl').value = '';
+    document.getElementById('imageFile').value = '';
+    document.getElementById('note').textContent = 'Sample image added.';
+    mount();
+  });
+
+  syncPickers();
+  mount();
+})();
+</script>
