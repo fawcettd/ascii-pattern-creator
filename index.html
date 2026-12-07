@@ -1222,6 +1222,8 @@ function iconField(host, options = {}) {
       }
     };
     let sites = [], gxn = 0, gyn = 0, colRand = new Float32Array(0), colRand2 = new Float32Array(0);
+    // Mosaic only: the icon level of each cell eases toward its target, so sizes change smoothly.
+    let lvS = new Float32Array(0), smF = 1, prevRt = -1;
     const SPM = 5;
     const A = () => cols / rows;
     const levels = () => Math.max(8, Math.round(rows / 3));
@@ -1251,8 +1253,15 @@ function iconField(host, options = {}) {
         }
         colRand = new Float32Array(cols); colRand2 = new Float32Array(cols);
         for (let c = 0; c < cols; c++) { colRand[c] = rng(); colRand2[c] = rng(); }
+        lvS = new Float32Array(nn).fill(-1); prevRt = -1; smF = 1;
       },
-      step() { if (gType === 'mesh') computeT(rtime); },
+      step() {
+        if (gType === 'mesh') computeT(rtime);
+        // Easing factor for this frame (time constant about 0.2 s). The first frame jumps straight to the target.
+        smF = prevRt < 0 ? 1 : 1 - Math.exp(-Math.max(0, rtime - prevRt) * 5);
+        prevRt = rtime;
+      },
+      smoothK: kind === 'mosaic',
       cell(i, x, y, rv, out) {
         const n = sprites.length;
         const t = tarr[i];
@@ -1294,7 +1303,10 @@ function iconField(host, options = {}) {
             }
           }
           const e = d2 - d1;
-          lv = e < 1.1 ? 1 - e / 1.1 : 0.12 * sh;
+          const te = e < 1.5 ? 1 - e / 1.5 : 0;
+          lv = Math.max(0.12 * sh, te * te * (3 - 2 * te));   // soft edge, no jump at its border
+          if (lvS[i] < 0) lvS[i] = lv; else lvS[i] += (lv - lvS[i]) * smF;
+          lv = lvS[i];
         } else if (kind === 'pixelsort') {
           const Ls = rows * (0.12 + 0.88 * Math.pow(colRand[x], 1.6)) * (0.88 + 0.12 * Math.sin(tm * 0.3 + colRand2[x] * 6.28));
           lv = y < Ls ? 0.35 + 0.65 * (1 - y / Ls) : 0;
@@ -1319,6 +1331,11 @@ function iconField(host, options = {}) {
           lv = Math.max(0, 1 - d / Math.max(0.08, gb * 0.6));
         }
         out.k = Math.min(n - 1, Math.round(lv * (n - 1)));
+        if (kind === 'mosaic') {
+          // Keep the fraction between two icon sizes. The draw loop fades the next size in over the lower one.
+          const q = Math.max(0, Math.min(n - 1, lv * (n - 1)));
+          out.k = Math.floor(q); out.kf = q - out.k;
+        }
         out.a = opts.baseOpacity * (kind === 'bands' ? 0 : 1) + (opts.opacity - opts.baseOpacity) * lv * (kind === 'mosaic' ? 0.8 : 1) * (kind === 'bands' ? 0.9 : 1);
         if (out.a < 0.02 && kind !== 'subpixel') out.a = 0;
       },
@@ -1685,18 +1702,28 @@ function iconField(host, options = {}) {
         }
         out.c = C_MAIN;
         out.f = -1;
+        out.kf = 0;
         pat.cell(i, x, y, rv, out);
-        let k = out.k, a = out.a;
+        let k = out.k, a = out.a, kf = out.kf;
         if (!pat.ownRipples && rv > 0.02) {
           // Ripples lift icons by up to two weight steps and toward full opacity.
           const c = rv > 1 ? 1 : rv;
-          k = Math.min(n - 1, k + Math.round(c * 2));
+          if (pat.smoothK) { const q = Math.min(n - 1, k + kf + c * 2); k = Math.floor(q); kf = q - k; }
+          else k = Math.min(n - 1, k + Math.round(c * 2));
           a += (opts.opacity - a) * c;
           if (rc >= 0 && c > 0.3) out.c = rc;
         }
         if (hov && a > 0) {
           const dx = x - pcx, dy = y - pcy;
-          if (dx * dx + dy * dy < rr2) { k = Math.min(n - 1, k + 1); a = opts.opacity; }
+          const dd2 = dx * dx + dy * dy;
+          if (dd2 < rr2) {
+            if (pat.smoothK) {
+              // Soft falloff from the pointer, so icons grow and fade in without a hard edge.
+              const e = 1 - Math.sqrt(dd2 / rr2), w8 = e * e * (3 - 2 * e);
+              const q = Math.min(n - 1, k + kf + w8);
+              k = Math.floor(q); kf = q - k; a += (opts.opacity - a) * w8;
+            } else { k = Math.min(n - 1, k + 1); a = opts.opacity; }
+          }
         }
         if (out.f >= 0) {
           ctx.globalAlpha = 1;
@@ -1705,7 +1732,13 @@ function iconField(host, options = {}) {
         }
         if (a <= 0) continue;
         ctx.globalAlpha = (a > 1 ? 1 : a) * opts.iconOpacity;
-        ctx.drawImage(spriteSets[aqua || isGradient ? out.c : 0][k], Math.round(x * cellPx), Math.round(y * cellPx));
+        const set = spriteSets[aqua || isGradient ? out.c : 0];
+        ctx.drawImage(set[k], Math.round(x * cellPx), Math.round(y * cellPx));
+        if (kf > 0.02 && k < n - 1) {
+          // Fade the next size in over this one: the icon grows without a jump.
+          ctx.globalAlpha *= kf;
+          ctx.drawImage(set[k + 1], Math.round(x * cellPx), Math.round(y * cellPx));
+        }
       }
     }
     ctx.globalAlpha = 1;
@@ -2834,6 +2867,8 @@ export function iconField(host, options = {}) {
       }
     };
     let sites = [], gxn = 0, gyn = 0, colRand = new Float32Array(0), colRand2 = new Float32Array(0);
+    // Mosaic only: the icon level of each cell eases toward its target, so sizes change smoothly.
+    let lvS = new Float32Array(0), smF = 1, prevRt = -1;
     const SPM = 5;
     const A = () => cols / rows;
     const levels = () => Math.max(8, Math.round(rows / 3));
@@ -2863,8 +2898,15 @@ export function iconField(host, options = {}) {
         }
         colRand = new Float32Array(cols); colRand2 = new Float32Array(cols);
         for (let c = 0; c < cols; c++) { colRand[c] = rng(); colRand2[c] = rng(); }
+        lvS = new Float32Array(nn).fill(-1); prevRt = -1; smF = 1;
       },
-      step() { if (gType === 'mesh') computeT(rtime); },
+      step() {
+        if (gType === 'mesh') computeT(rtime);
+        // Easing factor for this frame (time constant about 0.2 s). The first frame jumps straight to the target.
+        smF = prevRt < 0 ? 1 : 1 - Math.exp(-Math.max(0, rtime - prevRt) * 5);
+        prevRt = rtime;
+      },
+      smoothK: kind === 'mosaic',
       cell(i, x, y, rv, out) {
         const n = sprites.length;
         const t = tarr[i];
@@ -2906,7 +2948,10 @@ export function iconField(host, options = {}) {
             }
           }
           const e = d2 - d1;
-          lv = e < 1.1 ? 1 - e / 1.1 : 0.12 * sh;
+          const te = e < 1.5 ? 1 - e / 1.5 : 0;
+          lv = Math.max(0.12 * sh, te * te * (3 - 2 * te));   // soft edge, no jump at its border
+          if (lvS[i] < 0) lvS[i] = lv; else lvS[i] += (lv - lvS[i]) * smF;
+          lv = lvS[i];
         } else if (kind === 'pixelsort') {
           const Ls = rows * (0.12 + 0.88 * Math.pow(colRand[x], 1.6)) * (0.88 + 0.12 * Math.sin(tm * 0.3 + colRand2[x] * 6.28));
           lv = y < Ls ? 0.35 + 0.65 * (1 - y / Ls) : 0;
@@ -2931,6 +2976,11 @@ export function iconField(host, options = {}) {
           lv = Math.max(0, 1 - d / Math.max(0.08, gb * 0.6));
         }
         out.k = Math.min(n - 1, Math.round(lv * (n - 1)));
+        if (kind === 'mosaic') {
+          // Keep the fraction between two icon sizes. The draw loop fades the next size in over the lower one.
+          const q = Math.max(0, Math.min(n - 1, lv * (n - 1)));
+          out.k = Math.floor(q); out.kf = q - out.k;
+        }
         out.a = opts.baseOpacity * (kind === 'bands' ? 0 : 1) + (opts.opacity - opts.baseOpacity) * lv * (kind === 'mosaic' ? 0.8 : 1) * (kind === 'bands' ? 0.9 : 1);
         if (out.a < 0.02 && kind !== 'subpixel') out.a = 0;
       },
@@ -3297,18 +3347,28 @@ export function iconField(host, options = {}) {
         }
         out.c = C_MAIN;
         out.f = -1;
+        out.kf = 0;
         pat.cell(i, x, y, rv, out);
-        let k = out.k, a = out.a;
+        let k = out.k, a = out.a, kf = out.kf;
         if (!pat.ownRipples && rv > 0.02) {
           // Ripples lift icons by up to two weight steps and toward full opacity.
           const c = rv > 1 ? 1 : rv;
-          k = Math.min(n - 1, k + Math.round(c * 2));
+          if (pat.smoothK) { const q = Math.min(n - 1, k + kf + c * 2); k = Math.floor(q); kf = q - k; }
+          else k = Math.min(n - 1, k + Math.round(c * 2));
           a += (opts.opacity - a) * c;
           if (rc >= 0 && c > 0.3) out.c = rc;
         }
         if (hov && a > 0) {
           const dx = x - pcx, dy = y - pcy;
-          if (dx * dx + dy * dy < rr2) { k = Math.min(n - 1, k + 1); a = opts.opacity; }
+          const dd2 = dx * dx + dy * dy;
+          if (dd2 < rr2) {
+            if (pat.smoothK) {
+              // Soft falloff from the pointer, so icons grow and fade in without a hard edge.
+              const e = 1 - Math.sqrt(dd2 / rr2), w8 = e * e * (3 - 2 * e);
+              const q = Math.min(n - 1, k + kf + w8);
+              k = Math.floor(q); kf = q - k; a += (opts.opacity - a) * w8;
+            } else { k = Math.min(n - 1, k + 1); a = opts.opacity; }
+          }
         }
         if (out.f >= 0) {
           ctx.globalAlpha = 1;
@@ -3317,7 +3377,13 @@ export function iconField(host, options = {}) {
         }
         if (a <= 0) continue;
         ctx.globalAlpha = (a > 1 ? 1 : a) * opts.iconOpacity;
-        ctx.drawImage(spriteSets[aqua || isGradient ? out.c : 0][k], Math.round(x * cellPx), Math.round(y * cellPx));
+        const set = spriteSets[aqua || isGradient ? out.c : 0];
+        ctx.drawImage(set[k], Math.round(x * cellPx), Math.round(y * cellPx));
+        if (kf > 0.02 && k < n - 1) {
+          // Fade the next size in over this one: the icon grows without a jump.
+          ctx.globalAlpha *= kf;
+          ctx.drawImage(set[k + 1], Math.round(x * cellPx), Math.round(y * cellPx));
+        }
       }
     }
     ctx.globalAlpha = 1;
